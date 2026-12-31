@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0908">
+  <title>BUCKSHOT</title>
+  <link rel="stylesheet" href="styles/main.css">
+</head>
+<body>
+  <div id="conn-banner" class="conn-banner">Reconnecting to server...</div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Live Pixelcore WebGL2 dark underground room backdrop -->
+  <div class="stage-3d" id="stage-3d">
+    <div class="scene-layer" id="scene-layer">
+      <canvas id="room-canvas" aria-label="Buckshot interrogation room"></canvas>
+    </div>
+  </div>
+  <div class="room-vignette" aria-hidden="true"></div>
+  <div class="paper-micro-layer" aria-hidden="true"></div>
+
+  <!-- Top floating audio mute button + quick exit when in match -->
+  <div class="top-float">
+    <button id="btn-exit-match" class="icon-btn" type="button" aria-label="Exit to menu" style="display:none;font-family:var(--font-mono);font-size:1rem;font-weight:700">×</button>
+    <button id="btn-mute" class="icon-btn" type="button" aria-label="Toggle sound"></button>
+  </div>
+
+  <!-- ============================ MAIN MENU ============================ -->
+  <section id="screen-menu" class="screen menu-screen active" aria-label="Main menu">
+    <div class="paper-sheet taped">
+      <div style="text-align:center">
+        <span class="menu-badge">2-Player Hotspot Match</span>
+      </div>
+      <h1 class="title-stamp">BUCKSHOT</h1>
+      <p class="title-sub">Local Wi-Fi &amp; Hotspot Roulette</p>
+
+      <div class="field-group">
+        <label class="mono-label" for="input-name">Your Callsign</label>
+        <input id="input-name" class="text-input" type="text" maxlength="14" placeholder="PLAYER" autocomplete="off" spellcheck="false">
+      </div>
+
+      <div class="btn-stack">
+        <button id="btn-open-create" class="btn btn-primary" type="button">Create Room</button>
+        <button id="btn-open-join" class="btn" type="button">Join Room</button>
+        <button id="btn-dev-solo" class="btn btn-amber" type="button">Dev Mode (Solo vs Dealer)</button>
+        <div class="btn-row">
+          <button id="btn-open-rules" class="btn btn-ghost" type="button">How to Play</button>
+          <button id="btn-open-settings" class="btn btn-ghost" type="button">Settings</button>
+        </div>
+      </div>
+
+      <p class="menu-foot">Either player can host. Share your phone's hotspot and open the link on both devices.</p>
+      <p id="menu-error" class="error-line"></p>
+    </div>
+  </section>
+
+  <!-- ============================ JOIN SHEET ============================ -->
+  <section id="screen-join" class="screen" aria-label="Join room">
+    <div class="paper-sheet taped">
+      <h2 class="section-heading">Join Room</h2>
+      <p class="mono-label" style="margin:0 0 12px">Enter the host's 6-character code</p>
+
+      <div class="field-group">
+        <label class="mono-label" for="input-join-code">Room Code</label>
+        <input id="input-join-code" class="text-input code-input" type="text" maxlength="6" placeholder="A7K9P2" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      </div>
+
+      <div class="btn-stack">
+        <button id="btn-join-submit" class="btn btn-amber" type="button">Connect to Room</button>
+        <button id="btn-join-back" class="btn btn-ghost" type="button">Back</button>
+      </div>
+
+      <p id="join-error" class="error-line"></p>
+    </div>
+  </section>
+
+  <!-- ============================ LOBBY / WAIVER ============================ -->
+  <section id="screen-lobby" class="screen" aria-label="Room lobby">
+    <div class="paper-sheet taped paper-scroll">
+      <div class="paper-waiver">
+        <div class="waiver-sub">Release of Liability &bull; Room Code</div>
+        <div id="lobby-code" class="room-code-big">------</div>
+        <div class="waiver-sub" id="lobby-role-label">Waiting for opponent...</div>
+      </div>
+
+      <div class="qr-wrap" id="lobby-qr-wrap">
+        <img id="lobby-qr" alt="Scan to join room on second phone">
+        <div id="lobby-url" class="hotspot-hint"></div>
+      </div>
+
+      <div class="btn-row" style="margin-bottom:10px">
+        <button id="btn-copy-code" class="btn btn-ghost" type="button">Copy Code</button>
+        <button id="btn-copy-link" class="btn btn-ghost" type="button">Copy Link</button>
+      </div>
+
+      <div class="player-slots" id="lobby-slots"></div>
+
+      <div class="btn-stack">
+        <button id="btn-ready" class="btn btn-amber" type="button">Ready Up</button>
+        <button id="btn-leave-lobby" class="btn btn-ghost" type="button">Leave Room</button>
+      </div>
+      <p id="lobby-error" class="error-line"></p>
+    </div>
+  </section>
+
+  <!-- ============================ MATCH HUD ============================ -->
+  <section id="screen-match" class="screen match-screen" aria-label="Active match">
+    <!-- Opponent Top HUD -->
+    <div class="hud-top">
+      <div class="hud-bar" id="opp-bar">
+        <div class="player-meta">
+          <span id="opp-name" class="player-tag">OPPONENT</span>
+          <span id="opp-cuff" class="cuff-badge" style="display:none"></span>
+        </div>
+        <div class="hp-pips" id="opp-hp" aria-label="Opponent health"></div>
+      </div>
+      <div class="item-strip" id="opp-items" aria-label="Opponent items"></div>
+    </div>
+
+    <!-- Unobstructed viewport center (Dealer + Shotgun + Table stay fully visible!) -->
+    <div class="hud-center" aria-hidden="true"></div>
+
+    <!-- Player Bottom HUD -->
+    <div class="hud-bottom">
+      <div class="event-slot">
+        <div id="event-banner" class="event-banner" role="status" aria-live="assertive"></div>
+      </div>
+
+      <div class="status-strip">
+        <div class="shell-counts">
+          <span class="shell-pill" style="color:var(--ink-dim);letter-spacing:0.08em">CHAMBER: <span id="shell-mystery" style="color:var(--ink-bone)">? ? ?</span></span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px">
+          <span id="saw-chip" class="saw-chip" style="display:none">2× DMG</span>
+          <span id="turn-chip" class="turn-chip">WAIT</span>
+        </div>
+      </div>
+
+      <div class="item-strip" id="my-items" aria-label="Your items"></div>
+
+      <div class="action-row">
+        <button id="btn-shoot-opp" class="btn btn-primary action-btn" type="button">Shoot Opponent</button>
+        <button id="btn-shoot-self" class="btn action-btn" type="button">Shoot Self</button>
+      </div>
+
+      <div class="hud-bar" id="my-bar">
+        <div class="player-meta">
+          <span id="my-name" class="player-tag">YOU</span>
+          <span id="my-cuff" class="cuff-badge" style="display:none"></span>
+        </div>
+        <div class="hp-pips" id="my-hp" aria-label="Your health"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ HOW TO PLAY MODAL ============================ -->
+  <div id="modal-rules" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+    <div class="paper-sheet paper-scroll">
+      <h2 id="rules-title" class="section-heading">How to Play</h2>
+      <p style="font-size:0.88rem;line-height:1.45;color:#d6ceb8;margin:0 0 10px">
+        Each match starts with <strong>4 HP</strong> and a shotgun loaded with a hidden random mix of <strong>Live</strong> and <strong>Blank</strong> shells. First to 0 HP loses.
+      </p>
+      <p style="font-size:0.86rem;line-height:1.45;color:#c7bfa9;margin:0 0 10px">
+        Shooting <strong>yourself</strong> with a <strong>Blank</strong> lets you keep your turn. Shooting a <strong>Live</strong> shell deals 1 damage (2 if sawed off). Each reload deals <strong>2 random items</strong>.
+      </p>
+      <div id="rules-items" class="rules-list"></div>
+      <button id="btn-close-rules" class="btn btn-amber" type="button">Got It</button>
+    </div>
+  </div>
+
+  <!-- ============================ SETTINGS MODAL ============================ -->
+  <div id="modal-settings" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="paper-sheet">
+      <h2 id="settings-title" class="section-heading">Settings</h2>
+      <div class="slider-row">
+        <label for="vol-master"><span>Master Volume</span><span id="val-master">75%</span></label>
+        <input id="vol-master" type="range" min="0" max="100" value="75">
+      </div>
+      <div class="slider-row">
+        <label for="vol-sfx"><span>Sound Effects</span><span id="val-sfx">90%</span></label>
+        <input id="vol-sfx" type="range" min="0" max="100" value="90">
+      </div>
+      <div class="slider-row">
+        <label for="vol-amb"><span>Room Ambience</span><span id="val-amb">35%</span></label>
+        <input id="vol-amb" type="range" min="0" max="100" value="35">
+      </div>
+      <div class="btn-stack">
+        <button id="btn-motion-enable" class="btn btn-ghost" type="button">Enable 3D Tilt (Gyro)</button>
+        <button id="btn-close-settings" class="btn btn-amber" type="button">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================ GAME OVER MODAL ============================ -->
+  <div id="modal-gameover" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
+    <div class="paper-sheet taped">
+      <div class="paper-waiver" style="margin-bottom:12px">
+        <div class="waiver-sub">Match Result</div>
+        <div id="gameover-title" class="result-stamp win">VICTORY</div>
+        <div id="gameover-sub" class="waiver-sub">Opponent eliminated</div>
+      </div>
+      <div class="btn-stack">
+        <button id="btn-rematch" class="btn btn-amber" type="button">Rematch</button>
+        <button id="btn-gameover-menu" class="btn btn-ghost" type="button">Main Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="scripts/main.js"></script>
+</body>
+</html>
