@@ -71,6 +71,8 @@ const els = {
   btnShootSelf: $('btn-shoot-self'),
 
   // Modals
+  modalSolo: $('modal-solo'),
+  btnCloseSolo: $('btn-close-solo'),
   modalRules: $('modal-rules'),
   rulesItems: $('rules-items'),
   btnCloseRules: $('btn-close-rules'),
@@ -119,6 +121,7 @@ let prevHp = [4, 4];
 
 // Dev Mode (Solo vs Dealer bot) local engine state
 let devMode = false;
+let devDifficulty = 'normal'; // 'easy' | 'normal' | 'hard'
 let devState = null;
 let devBotTimer = null;
 
@@ -193,7 +196,8 @@ function devReload(g) {
   scene.triggerReload(live, blank, g.loadNumber === 1);
   showBanner(`LOAD: ${live} LIVE • ${blank} BLANK`, '', 3200);
 }
-function startDevSolo() {
+function startDevSolo(difficulty = devDifficulty) {
+  devDifficulty = difficulty || 'normal';
   clearTimeout(devBotTimer);
   devMode = true;
   prevHp = [4, 4];
@@ -342,10 +346,33 @@ function devApplyItem(actor, item, idx) {
 }
 function scheduleDevBot() {
   clearTimeout(devBotTimer);
+  const delay = devDifficulty === 'hard' ? 1450 : devDifficulty === 'easy' ? 1850 : 1650;
   devBotTimer = setTimeout(() => {
     const g = devState;
     if (!devMode || !g || g.phase !== 'playing' || g.turn !== 1 || g.shells.length === 0) return;
-    // Smart tactical item usage
+
+    const live = g.shells.filter((s) => s === 'live').length;
+    const ratio = live / g.shells.length;
+
+    if (devDifficulty === 'easy') {
+      // Easy: occasionally heals or peeks, mostly guesses casually
+      if (g.hp[1] <= 2 && g.items[1].includes('cigarettes') && Math.random() < 0.65) {
+        devApplyItem(1, 'cigarettes', -1);
+        scheduleDevBot();
+        return;
+      }
+      if (!g.known[1] && g.items[1].includes('magnifying_glass') && Math.random() < 0.45) {
+        devApplyItem(1, 'magnifying_glass', -1);
+        scheduleDevBot();
+        return;
+      }
+      if (g.known[1] === 'live') { devApplyShot(1, Math.random() < 0.8 ? 'opponent' : 'self'); return; }
+      if (g.known[1] === 'blank') { devApplyShot(1, Math.random() < 0.7 ? 'self' : 'opponent'); return; }
+      devApplyShot(1, Math.random() < 0.55 ? 'opponent' : 'self');
+      return;
+    }
+
+    // Normal & Hard tactical item play
     if (g.hp[1] < 4 && g.items[1].includes('cigarettes')) {
       devApplyItem(1, 'cigarettes', -1);
       scheduleDevBot();
@@ -356,8 +383,13 @@ function scheduleDevBot() {
       scheduleDevBot();
       return;
     }
-    if (!g.handcuffed[0] && g.items[1].includes('handcuffs')) {
+    if (!g.handcuffed[0] && g.items[1].includes('handcuffs') && (devDifficulty === 'normal' || g.shells.length >= 2)) {
       devApplyItem(1, 'handcuffs', -1);
+      scheduleDevBot();
+      return;
+    }
+    if (devDifficulty === 'hard' && !g.known[1] && g.items[1].includes('beer') && ratio > 0.3 && ratio < 0.7 && g.shells.length >= 2) {
+      devApplyItem(1, 'beer', -1);
       scheduleDevBot();
       return;
     }
@@ -366,12 +398,16 @@ function scheduleDevBot() {
       scheduleDevBot();
       return;
     }
+    if (devDifficulty === 'hard' && !g.sawActive && g.items[1].includes('saw') && ratio >= 0.75) {
+      devApplyItem(1, 'saw', -1);
+      scheduleDevBot();
+      return;
+    }
     if (g.known[1] === 'live') { devApplyShot(1, 'opponent'); return; }
     if (g.known[1] === 'blank') { devApplyShot(1, 'self'); return; }
-    const live = g.shells.filter((s) => s === 'live').length;
-    const target = (live / g.shells.length) >= 0.5 ? 'opponent' : 'self';
+    const target = ratio >= (devDifficulty === 'hard' ? 0.5 : 0.5) ? 'opponent' : 'self';
     devApplyShot(1, target);
-  }, 1900);
+  }, delay);
 }
 
 // Populate static icons & rules
@@ -1030,7 +1066,22 @@ els.btnOpenJoin.addEventListener('click', () => {
 els.btnDevSolo.addEventListener('click', () => {
   sound.unlock();
   sound.click();
-  startDevSolo();
+  sound.paperFold();
+  els.modalSolo.classList.add('open');
+});
+
+els.btnCloseSolo.addEventListener('click', () => {
+  sound.click();
+  els.modalSolo.classList.remove('open');
+});
+
+els.modalSolo.querySelectorAll('[data-diff]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    sound.unlock();
+    sound.click();
+    els.modalSolo.classList.remove('open');
+    startDevSolo(btn.dataset.diff);
+  });
 });
 
 els.btnJoinBack.addEventListener('click', () => {
