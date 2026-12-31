@@ -372,7 +372,75 @@ function scheduleDevBot() {
       return;
     }
 
-    // Normal & Hard tactical item play
+    if (devDifficulty === 'hard') {
+      // HARD: Fair, zero-cheating optimal EV + exact shell-counting AI
+      const total = g.shells.length;
+      const blank = total - live;
+      const inv = g.items[1];
+      const has = (name) => inv.includes(name);
+
+      // 1. Always secure lethal / info when chamber has only 1 shell left (exact count, no peeking!)
+      if (total === 1) {
+        if (live === 1) {
+          if (!g.sawActive && has('saw') && g.hp[0] > 1) { devApplyItem(1, 'saw', -1); scheduleDevBot(); return; }
+          devApplyShot(1, 'opponent');
+          return;
+        }
+        // Only blank left: shoot self to keep turn through reload!
+        devApplyShot(1, 'self');
+        return;
+      }
+
+      // 2. Always heal when damaged (maximizes survival margin)
+      if (g.hp[1] < 4 && has('cigarettes')) {
+        devApplyItem(1, 'cigarettes', -1);
+        scheduleDevBot();
+        return;
+      }
+
+      // 3. Always lock down player with handcuffs before committing a shot when not already cuffed
+      if (!g.handcuffed[0] && has('handcuffs') && (g.known[1] === 'live' || ratio >= 0.5)) {
+        devApplyItem(1, 'handcuffs', -1);
+        scheduleDevBot();
+        return;
+      }
+
+      // 4. Perfect information: use magnifying glass whenever the next shell is unknown and mixed
+      if (!g.known[1] && live > 0 && blank > 0 && has('magnifying_glass')) {
+        devApplyItem(1, 'magnifying_glass', -1);
+        scheduleDevBot();
+        return;
+      }
+
+      // 5. Beer mastery: on a 1L/1B split (total === 2), ejecting resolves the final shell with 100% certainty!
+      //    Also burn beer when odds are murky (0.35..0.6) and Dealer lacks a magnifying glass.
+      if (!g.known[1] && has('beer') && live > 0 && blank > 0 && ((total === 2) || (ratio >= 0.35 && ratio <= 0.6))) {
+        devApplyItem(1, 'beer', -1);
+        scheduleDevBot();
+        return;
+      }
+
+      // 6. Saw mastery: guaranteed 2 dmg on known live, or high-EV play when ratio >= 0.66
+      if (!g.sawActive && has('saw') && g.hp[0] > 1 && (g.known[1] === 'live' || (!g.known[1] && ratio >= 0.66))) {
+        devApplyItem(1, 'saw', -1);
+        scheduleDevBot();
+        return;
+      }
+
+      // 7. Known shell actions (zero mistakes)
+      if (g.known[1] === 'live') { devApplyShot(1, 'opponent'); return; }
+      if (g.known[1] === 'blank') { devApplyShot(1, 'self'); return; }
+
+      // 8. Pure EV decision when unknown
+      if (ratio >= 0.5) {
+        devApplyShot(1, 'opponent');
+      } else {
+        devApplyShot(1, 'self');
+      }
+      return;
+    }
+
+    // Normal tactical item play
     if (g.hp[1] < 4 && g.items[1].includes('cigarettes')) {
       devApplyItem(1, 'cigarettes', -1);
       scheduleDevBot();
@@ -383,13 +451,8 @@ function scheduleDevBot() {
       scheduleDevBot();
       return;
     }
-    if (!g.handcuffed[0] && g.items[1].includes('handcuffs') && (devDifficulty === 'normal' || g.shells.length >= 2)) {
+    if (!g.handcuffed[0] && g.items[1].includes('handcuffs')) {
       devApplyItem(1, 'handcuffs', -1);
-      scheduleDevBot();
-      return;
-    }
-    if (devDifficulty === 'hard' && !g.known[1] && g.items[1].includes('beer') && ratio > 0.3 && ratio < 0.7 && g.shells.length >= 2) {
-      devApplyItem(1, 'beer', -1);
       scheduleDevBot();
       return;
     }
@@ -398,15 +461,9 @@ function scheduleDevBot() {
       scheduleDevBot();
       return;
     }
-    if (devDifficulty === 'hard' && !g.sawActive && g.items[1].includes('saw') && ratio >= 0.75) {
-      devApplyItem(1, 'saw', -1);
-      scheduleDevBot();
-      return;
-    }
     if (g.known[1] === 'live') { devApplyShot(1, 'opponent'); return; }
     if (g.known[1] === 'blank') { devApplyShot(1, 'self'); return; }
-    const target = ratio >= (devDifficulty === 'hard' ? 0.5 : 0.5) ? 'opponent' : 'self';
-    devApplyShot(1, target);
+    devApplyShot(1, ratio >= 0.5 ? 'opponent' : 'self');
   }, delay);
 }
 
